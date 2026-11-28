@@ -16,6 +16,10 @@ class SettingsActivity : Activity() {
         super.onCreate(b)
         page = vbox(16)
         setContentView(ScrollView(this).apply { addView(page) })
+    }
+
+    override fun onResume() {
+        super.onResume()
         build()
     }
 
@@ -36,6 +40,22 @@ class SettingsActivity : Activity() {
             addView(label("🚶 長休息", 16f, bold = true))
             addView(stepper("連續用眼幾分鐘後", "longMin", 30, 120, 10, "分"))
             addView(stepper("休息幾分鐘", "longRestMin", 3, 15, 1, "分"))
+        })
+        page.addView(card().apply {
+            addView(label("🎧 休息時的聲音", 16f, bold = true))
+            addView(label("語音會帶你看遠處、眨眼、轉動眼球，眼睛不用看螢幕，可以閉著做。", 12f, colorId = R.color.text_sub))
+            addView(toggle("語音指導", "voice"))
+            addView(toggle("背景音樂", "music"))
+            addView(stepper("音樂音量", "musicVol", 10, 100, 10, "%"))
+            addView(toggle("手機靜音或震動時不出聲", "silentMute"))
+        })
+        page.addView(card().apply {
+            addView(label("📱 白名單 App", 16f, bold = true))
+            addView(label("這些 App 在前景時暫停計時。目前 ${Prefs.whitelist(this@SettingsActivity).size} 個。",
+                12f, colorId = R.color.text_sub))
+            addView(pill("選擇 App") {
+                startActivity(android.content.Intent(this@SettingsActivity, WhitelistActivity::class.java))
+            }.lp(top = 8))
         })
         page.addView(card().apply {
             addView(label("規則", 16f, bold = true))

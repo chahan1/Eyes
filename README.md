@@ -5,7 +5,7 @@ Android App（Kotlin）。在背景計算「解鎖後連續看手機」的時間
 ## 下載
 APK：https://github.com/chahan1/eyes/releases/download/latest/eyes.apk
 
-## 功能（0.1）
+## 功能
 - **微休息**：連續用眼 20 分 → 黑幕 40 秒，引導看 6 公尺外、慢慢眨眼（可閉眼，結束會響一聲＋震動）
 - **長休息**：連續用眼 60 分 → 黑幕 5 分鐘，建議起身離開
 - 螢幕關掉夠久就當作休息過：關 ≥ 微休息秒數 → 微休息計時歸零；關 ≥ 長休息分鐘 → 全部歸零
@@ -14,14 +14,23 @@ APK：https://github.com/chahan1/eyes/releases/download/latest/eyes.apk
 - 微休息中碰螢幕會重新倒數（可關）
 - 通話中（含 Line 通話）不跳休息；可設睡眠時段
 - 今日統計（亮屏、最長連續、完成／跳過次數）＋最近 7 天亮屏時數
+- **語音指導**（0.2）：休息時用語音帶「看遠方→眨眼→往左／右／上／下看→回到遠方」，長休息另有起身、伸展、深呼吸。眼睛不用看螢幕，可閉著做；黑幕上的文字同步顯示
+- **背景音樂**（0.2）：程式產生的柔和和弦循環（`res/raw/rest_music.ogg`），音量可調，結束時淡出；休息時暫時壓低其他 App 的聲音
+- 手機在靜音／震動模式時不出聲（可關）
+- **白名單 App**（0.2）：勾選的 App 在前景時暫停計時（導航、投影等），需要「使用情況存取」權限
 - 所有數值都能在設定裡調整
 
 ## 依據
 研究整理：20-20-20 的 20 秒可能太短，較頻繁或較長的休息效果較好；看 6 公尺外可放鬆調節；美國驗光協會建議每 2 小時休息 15 分鐘。
 
+## 關於眼球運動
+效果最確定的是看遠處與完整眨眼；上下左右轉動眼球的研究證據較少，所以腳本以看遠、眨眼為主，眼球運動放中間當放鬆。眼球運動用語音帶，避免眼睛又盯回近距離螢幕。
+
 ## 技術
 - `EyeService`：前景服務（specialUse），監聽 SCREEN_ON／SCREEN_OFF／USER_PRESENT，解鎖亮屏時每秒計時。
 - `RestOverlay`：`TYPE_APPLICATION_OVERLAY` 全螢幕黑幕；`PrewarnBanner`：不擋觸控的預告橫幅。
+- 白名單：`UsageStatsManager.queryEvents` 找最後一個 ACTIVITY_RESUMED 的 App，每 3 秒查一次。
+- 語音：Android TextToSpeech（優先 Google 引擎，繁體中文）；音訊焦點 `GAIN_TRANSIENT_MAY_DUCK`。
 - 通話偵測用 `AudioManager.mode`（不需電話權限）。
 - 開機、App 更新後由 `BootReceiver` 重新啟動。
 - 介面全部用程式畫（`Ui.kt`）。
@@ -37,3 +46,4 @@ APK：https://github.com/chahan1/eyes/releases/download/latest/eyes.apk
 
 ## 版本
 - 0.1：第一版（計時、黑幕、預告延後、限次跳過、統計、設定）
+- 0.2：語音指導（看遠、眨眼、眼球運動）、背景音樂、白名單 App

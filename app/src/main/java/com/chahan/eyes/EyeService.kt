@@ -5,7 +5,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.AppOpsManager
 import android.app.Service
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -44,6 +47,14 @@ class EyeService : Service() {
         var resting = REST_NONE
         var restEnd = 0L       // elapsedRealtime
         var counting = false
+        var whitelisted = false  // 白名單 App 在前景（不計時）
+
+        /** 是否已開啟「使用情況存取」（白名單需要）。 */
+        fun hasUsage(c: Context): Boolean {
+            val ops = c.getSystemService(AppOpsManager::class.java)
+            return ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
+                android.os.Process.myUid(), c.packageName) == AppOpsManager.MODE_ALLOWED
+        }
 
         fun start(c: Context) {
             ContextCompat.startForegroundService(c, Intent(c, EyeService::class.java))
@@ -59,6 +70,13 @@ class EyeService : Service() {
     private var lastNotif = 0L
     private var overlay: RestOverlay? = null
     private var banner: PrewarnBanner? = null
+    private lateinit var audio: RestAudio
+    private var restStartAt = 0L
+    private var script: List<Pair<Int, String>> = emptyList()
+    private var scriptIdx = 0
+    private var fgPkg: String? = null
+    private var lastFgQuery = 0L
+    private var lastFgCheck = 0L
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -82,6 +100,7 @@ class EyeService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        audio = RestAudio(this)
         makeChannels()
         val n = buildNotif()
         if (Build.VERSION.SDK_INT >= 34) {
@@ -105,8 +124,10 @@ class EyeService : Service() {
         h.removeCallbacksAndMessages(null)
         overlay?.remove(); overlay = null
         banner?.remove(); banner = null
+        audio.shutdown()
         resting = REST_NONE
         counting = false
+        whitelisted = false
         Stats.flush(this)
         instance = null
         super.onDestroy()
@@ -155,11 +176,28 @@ class EyeService : Service() {
         lastTick = now
 
         if (resting != REST_NONE) {
-            if (now >= restEnd) finishRest() else overlay?.update(restEnd - now)
+            if (now >= restEnd) { finishRest(); return }
+            overlay?.update(restEnd - now)
+            val el = (now - restStartAt) / 1000
+            var line: String? = null
+            while (scriptIdx < script.size && script[scriptIdx].first <= el) { line = script[scriptIdx].second; scriptIdx++ }
+            if (line != null) { overlay?.setTip(line); audio.say(line) }
             return
         }
         if (!counting) return
         if (!unlockedAndOn()) { counting = false; return }
+
+        // 白名單 App 在前景：暫停計時（每 3 秒查一次前景 App）
+        if (now - lastFgCheck >= 3000) {
+            lastFgCheck = now
+            val wl = Prefs.whitelist(this)
+            whitelisted = wl.isNotEmpty() && foregroundPkg()?.let { it in wl } == true
+        }
+        if (whitelisted) {
+            banner?.remove(); banner = null; prewarned = false
+            updateNotif()
+            return
+        }
 
         contMs += d; longMs += d
         Stats.addScreen(this, d, contMs)
@@ -189,6 +227,23 @@ class EyeService : Service() {
         updateNotif()
     }
 
+    /** 用「使用情況存取」找出目前在前景的 App。 */
+    private fun foregroundPkg(): String? {
+        if (!hasUsage(this)) return null
+        val now = System.currentTimeMillis()
+        val from = if (lastFgQuery == 0L) now - 10 * 60_000L else lastFgQuery - 2000
+        try {
+            val ev = getSystemService(UsageStatsManager::class.java).queryEvents(from, now)
+            val e = UsageEvents.Event()
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e)
+                if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) fgPkg = e.packageName
+            }
+        } catch (_: Exception) {}
+        lastFgQuery = now
+        return fgPkg
+    }
+
     private fun inCall(): Boolean {
         val m = getSystemService(AudioManager::class.java).mode
         return m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION ||
@@ -207,6 +262,10 @@ class EyeService : Service() {
         if (o.show()) {
             overlay = o
             o.update(dur)
+            restStartAt = SystemClock.elapsedRealtime()
+            script = Guide.script(type, (dur / 1000).toInt())
+            scriptIdx = 0
+            audio.begin()
         } else {
             // 沒有「上層顯示」權限：退回用通知提醒，計時重新開始
             overlay = null
@@ -228,6 +287,7 @@ class EyeService : Service() {
         if (type == REST_LONG) { Stats.longDone(this); longMs = 0; contMs = 0 }
         else { Stats.microDone(this); contMs = 0 }
         prewarned = false; delayed = false
+        audio.end()
         chime()
         overlay?.finish(); overlay = null
         lastTick = SystemClock.elapsedRealtime()
@@ -246,6 +306,7 @@ class EyeService : Service() {
         // 長休息被跳過：10 分鐘後再提醒一次
         if (type == REST_LONG) longMs = (Prefs.longMs(this) - 10 * 60_000L).coerceAtLeast(0)
         prewarned = false; delayed = false
+        audio.end()
         overlay?.remove(); overlay = null
         lastTick = SystemClock.elapsedRealtime()
         counting = false
@@ -257,6 +318,8 @@ class EyeService : Service() {
     fun onRestTouched(): Boolean {
         if (resting == REST_MICRO && Prefs.bool(this, "touchRestart")) {
             restEnd = SystemClock.elapsedRealtime() + Prefs.microRestMs(this)
+            restStartAt = SystemClock.elapsedRealtime()
+            scriptIdx = 0
             return true
         }
         return false
@@ -304,6 +367,7 @@ class EyeService : Service() {
             resting == REST_MICRO -> "微休息中，看遠處"
             resting == REST_LONG -> "長休息中，起身走走"
             !counting -> "螢幕關閉中（眼睛休息中）"
+            whitelisted -> "白名單 App 使用中，暫停計時"
             else -> {
                 val m = fmtMin(Prefs.microMs(this) - contMs)
                 val l = fmtMin(Prefs.longMs(this) - longMs)

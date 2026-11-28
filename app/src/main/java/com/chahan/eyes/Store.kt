@@ -14,18 +14,22 @@ object Prefs {
     val DEFAULTS = mapOf(
         "microMin" to 20, "microSec" to 40,
         "longMin" to 60, "longRestMin" to 5,
-        "skips" to 3,
+        "skips" to 3, "musicVol" to 40,
         "quietFrom" to 23 * 60, "quietTo" to 7 * 60,
     )
     val BOOL_DEFAULTS = mapOf(
         "enabled" to true, "prewarn" to true, "touchRestart" to true,
         "sound" to true, "vibrate" to true, "pauseCall" to true, "quiet" to false,
+        "voice" to true, "music" to true, "silentMute" to true,
     )
 
     fun int(c: Context, k: String) = sp(c).getInt(k, DEFAULTS[k] ?: 0)
     fun setInt(c: Context, k: String, v: Int) = sp(c).edit().putInt(k, v).apply()
     fun bool(c: Context, k: String) = sp(c).getBoolean(k, BOOL_DEFAULTS[k] ?: false)
     fun setBool(c: Context, k: String, v: Boolean) = sp(c).edit().putBoolean(k, v).apply()
+
+    fun whitelist(c: Context): Set<String> = sp(c).getStringSet("whitelist", emptySet()) ?: emptySet()
+    fun setWhitelist(c: Context, v: Set<String>) = sp(c).edit().putStringSet("whitelist", HashSet(v)).apply()
 
     fun microMs(c: Context) = int(c, "microMin") * 60_000L
     fun microRestMs(c: Context) = int(c, "microSec") * 1000L

@@ -39,22 +39,6 @@ class RestOverlay(private val svc: EyeService, private val type: Int) {
     private lateinit var noteTv: TextView
     private lateinit var titleTv: TextView
     private lateinit var skipTv: TextView
-    private var tipIdx = -1
-    private var lastTipAt = 0L
-
-    private val tips = if (type == EyeService.REST_LONG) listOf(
-        "放下手機，起身走一走",
-        "到窗邊或戶外，看遠方的景物",
-        "伸展肩頸，轉轉脖子",
-        "喝口水，慢慢眨眼",
-        "可以把螢幕關掉，時間到再回來",
-    ) else listOf(
-        "看 6 公尺外的窗外、牆角或遠處的東西",
-        "慢慢、完整地眨眼 5～10 次",
-        "也可以閉上眼睛，結束時會響一聲",
-        "放鬆肩膀，深呼吸",
-    )
-
     private inner class Root(c: Context) : FrameLayout(c) {
         override fun dispatchKeyEvent(e: KeyEvent): Boolean {
             if (e.keyCode == KeyEvent.KEYCODE_BACK) return true   // 返回鍵關不掉黑幕
@@ -125,13 +109,9 @@ class RestOverlay(private val svc: EyeService, private val type: Int) {
     fun update(remainingMs: Long) {
         if (root == null) return
         timeTv.text = fmtClock(remainingMs)
-        val now = System.currentTimeMillis()
-        if (tipIdx < 0 || now - lastTipAt > 8000) {
-            tipIdx = (tipIdx + 1) % tips.size
-            tipTv.text = tips[tipIdx]
-            lastTipAt = now
-        }
     }
+
+    fun setTip(s: String) { if (root != null) tipTv.text = s }
 
     private fun flashNote(s: String) {
         noteTv.text = s
