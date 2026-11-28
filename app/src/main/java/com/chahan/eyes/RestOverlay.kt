@@ -171,7 +171,7 @@ class PrewarnBanner(private val svc: EyeService, private val type: Int, private 
     private lateinit var tv: TextView
 
     fun show(): Boolean {
-        if (host == null && !Settings.canDrawOverlays(svc)) return false
+        if (!Settings.canDrawOverlays(svc)) return false
         val c = svc
         val row = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
