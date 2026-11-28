@@ -1,6 +1,7 @@
 package com.chahan.eyes
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -11,6 +12,8 @@ import android.widget.TextView
 class SettingsActivity : Activity() {
 
     private lateinit var page: LinearLayout
+    private var audio: RestAudio? = null
+    private var voiceBtn: TextView? = null
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -20,7 +23,46 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        audio = RestAudio(this) { runOnUiThread { voiceBtn?.text = voiceLabel() } }
         build()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        audio?.shutdown(); audio = null
+    }
+
+    private fun voiceLabel(): String {
+        val a = audio ?: return "選擇聲音"
+        if (!a.ttsReady) return "選擇聲音（載入中）"
+        val list = a.chineseVoices()
+        val i = list.indexOfFirst { it.name == Prefs.str(this, "voiceName") }
+        return if (i >= 0) "聲音：${voiceName(i, list[i])}" else "聲音：自動"
+    }
+
+    private fun voiceName(i: Int, v: android.speech.tts.Voice): String {
+        val where = when (v.locale.country) { "TW" -> "台灣"; "CN" -> "中國"; "HK" -> "香港"; else -> v.locale.country }
+        return "聲音 ${i + 1}（$where${if (v.isNetworkConnectionRequired) "・需網路，較自然" else "・本機"}）"
+    }
+
+    private fun pickVoice() {
+        val a = audio ?: return
+        val list = a.chineseVoices()
+        if (list.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("找不到中文聲音")
+                .setMessage("請到 Play 商店安裝或更新「Google 語音服務」，再到手機設定的「文字轉語音」下載中文（台灣）語音。")
+                .setPositiveButton("好", null).show()
+            return
+        }
+        val names = (listOf("自動") + list.mapIndexed { i, v -> voiceName(i, v) }).toTypedArray()
+        val cur = list.indexOfFirst { it.name == Prefs.str(this, "voiceName") } + 1
+        AlertDialog.Builder(this).setTitle("點一下試聽，再按「用這個」")
+            .setSingleChoiceItems(names, cur) { _, w ->
+                Prefs.setStr(this, "voiceName", if (w == 0) "" else list[w - 1].name)
+                a.previewVoice("讓眼睛離開螢幕……看向遠方。")
+            }
+            .setPositiveButton("用這個") { _, _ -> voiceBtn?.text = voiceLabel() }
+            .show()
     }
 
     private fun build() {
@@ -44,9 +86,28 @@ class SettingsActivity : Activity() {
         page.addView(card().apply {
             addView(label("🎧 休息時的聲音", 16f, bold = true))
             addView(label("語音會帶你看遠處、眨眼、轉動眼球，眼睛不用看螢幕，可以閉著做。", 12f, colorId = R.color.text_sub))
-            addView(toggle("語音指導", "voice"))
             addView(toggle("背景音樂", "music"))
-            addView(stepper("音樂音量", "musicVol", 10, 100, 10, "%"))
+            val types = hbox()
+            fun drawTypes() {
+                types.removeAllViews()
+                RestAudio.MUSIC_NAMES.forEachIndexed { i, n ->
+                    types.addView(pill(n, filled = Prefs.int(this@SettingsActivity, "musicType") == i) {
+                        Prefs.setInt(this@SettingsActivity, "musicType", i)
+                        drawTypes()
+                        audio?.previewMusic(i)
+                    }.lp(end = 6))
+                }
+            }
+            drawTypes()
+            addView(types.lp(top = 8))
+            addView(label("點選會試聽 12 秒", 12f, colorId = R.color.text_sub).lp(top = 4))
+            addView(stepper("音樂音量", "musicVol", 10, 100, 5, "%"))
+            addView(toggle("語音指導", "voice"))
+            voiceBtn = pill(voiceLabel()) { pickVoice() }
+            addView(voiceBtn!!.lp(top = 8))
+            addView(stepper("語速", "voiceRate", 60, 120, 5, "%"))
+            addView(stepper("音調", "voicePitch", 70, 120, 5, "%"))
+            addView(pill("▶ 試聽語音") { audio?.previewVoice("輕輕地眨眼……慢慢的。眼睛慢慢往左看……") }.lp(top = 8))
             addView(toggle("手機靜音或震動時不出聲", "silentMute"))
         })
         page.addView(card().apply {

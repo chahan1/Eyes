@@ -11,8 +11,8 @@ android {
         applicationId = "com.chahan.eyes"
         minSdk = 29
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
     }
 
     // 固定簽署金鑰：每次編譯的 APK 簽章相同，才能直接覆蓋安裝更新

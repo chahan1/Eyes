@@ -14,7 +14,8 @@ object Prefs {
     val DEFAULTS = mapOf(
         "microMin" to 20, "microSec" to 40,
         "longMin" to 60, "longRestMin" to 5,
-        "skips" to 3, "musicVol" to 40,
+        "skips" to 3, "musicVol" to 35, "musicType" to 0,
+        "voiceRate" to 85, "voicePitch" to 95,
         "quietFrom" to 23 * 60, "quietTo" to 7 * 60,
     )
     val BOOL_DEFAULTS = mapOf(
@@ -27,6 +28,9 @@ object Prefs {
     fun setInt(c: Context, k: String, v: Int) = sp(c).edit().putInt(k, v).apply()
     fun bool(c: Context, k: String) = sp(c).getBoolean(k, BOOL_DEFAULTS[k] ?: false)
     fun setBool(c: Context, k: String, v: Boolean) = sp(c).edit().putBoolean(k, v).apply()
+
+    fun str(c: Context, k: String): String = sp(c).getString(k, "") ?: ""
+    fun setStr(c: Context, k: String, v: String) = sp(c).edit().putString(k, v).apply()
 
     fun whitelist(c: Context): Set<String> = sp(c).getStringSet("whitelist", emptySet()) ?: emptySet()
     fun setWhitelist(c: Context, v: Set<String>) = sp(c).edit().putStringSet("whitelist", HashSet(v)).apply()
