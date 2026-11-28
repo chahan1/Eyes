@@ -1,6 +1,7 @@
 package com.chahan.eyes
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -29,8 +30,11 @@ private fun Context.whiteText(size: Float, alpha: Int = 255, bold: Boolean = fal
     setLineSpacing(0f, 1.25f)
 }
 
-/** 全螢幕休息黑幕：倒數、引導文字、限次跳過；返回鍵無效。 */
-class RestOverlay(private val svc: EyeService, private val type: Int) {
+/**
+ * 全螢幕休息黑幕：倒數、引導文字、限次跳過、人聲開關；返回鍵無效。
+ * host 不是 null 時（鬧鐘模式、螢幕關著或鎖著），畫面放在 RestActivity 裡，能蓋過鎖定畫面。
+ */
+class RestOverlay(private val svc: EyeService, private val type: Int, val host: Activity? = null) {
     private val wm = svc.getSystemService(WindowManager::class.java)
     private val h = Handler(Looper.getMainLooper())
     private var root: View? = null
@@ -39,6 +43,7 @@ class RestOverlay(private val svc: EyeService, private val type: Int) {
     private lateinit var noteTv: TextView
     private lateinit var titleTv: TextView
     private lateinit var skipTv: TextView
+    private lateinit var voiceTv: TextView
     private inner class Root(c: Context) : FrameLayout(c) {
         override fun dispatchKeyEvent(e: KeyEvent): Boolean {
             if (e.keyCode == KeyEvent.KEYCODE_BACK) return true   // 返回鍵關不掉黑幕
@@ -56,7 +61,7 @@ class RestOverlay(private val svc: EyeService, private val type: Int) {
 
     @Suppress("DEPRECATION")
     fun show(): Boolean {
-        if (!Settings.canDrawOverlays(svc)) return false
+        if (host == null && !Settings.canDrawOverlays(svc)) return false
         val c = svc
         val r = Root(c).apply { setBackgroundColor(Color.BLACK); isFocusable = true; isFocusableInTouchMode = true }
 
@@ -88,6 +93,18 @@ class RestOverlay(private val svc: EyeService, private val type: Int) {
             bottomMargin = c.dpi(64)
         })
 
+        // 右上角：人聲開關（關掉只剩背景音樂）
+        voiceTv = c.whiteText(14f, 170).apply {
+            setPadding(c.dpi(16), c.dpi(10), c.dpi(16), c.dpi(10))
+            background = c.rounded(Color.argb(40, 255, 255, 255), 20f)
+            setOnClickListener { svc.toggleVoice(); refreshVoice() }
+        }
+        refreshVoice()
+        r.addView(voiceTv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+            topMargin = c.dpi(48); rightMargin = c.dpi(20)
+        })
+
         r.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
@@ -101,9 +118,16 @@ class RestOverlay(private val svc: EyeService, private val type: Int) {
         ).apply {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
+        if (host != null) {
+            host.setContentView(r); root = r; r.requestFocus(); return true
+        }
         return try {
             wm.addView(r, lp); root = r; r.requestFocus(); true
         } catch (_: Exception) { false }
+    }
+
+    private fun refreshVoice() {
+        voiceTv.text = if (Prefs.bool(svc, "voice")) "🔇 關閉人聲" else "🔊 開啟人聲"
     }
 
     fun update(remainingMs: Long) {
@@ -127,13 +151,15 @@ class RestOverlay(private val svc: EyeService, private val type: Int) {
         tipTv.text = "可以繼續了"
         noteTv.text = ""
         skipTv.visibility = View.GONE
+        voiceTv.visibility = View.GONE
         h.removeCallbacksAndMessages(null)
         h.postDelayed({ remove() }, 1200)
     }
 
     fun remove() {
         h.removeCallbacksAndMessages(null)
-        root?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        if (host != null) { if (root != null) try { host.finish() } catch (_: Exception) {} }
+        else root?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         root = null
     }
 }
@@ -145,7 +171,7 @@ class PrewarnBanner(private val svc: EyeService, private val type: Int, private 
     private lateinit var tv: TextView
 
     fun show(): Boolean {
-        if (!Settings.canDrawOverlays(svc)) return false
+        if (host == null && !Settings.canDrawOverlays(svc)) return false
         val c = svc
         val row = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL

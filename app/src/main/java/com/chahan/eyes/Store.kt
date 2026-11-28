@@ -22,6 +22,7 @@ object Prefs {
         "enabled" to true, "prewarn" to true, "touchRestart" to true,
         "sound" to true, "vibrate" to true, "pauseCall" to true, "quiet" to false,
         "voice" to true, "music" to true, "silentMute" to true,
+        "alarmMode" to false, "alarmScreen" to true,
     )
 
     fun int(c: Context, k: String) = sp(c).getInt(k, DEFAULTS[k] ?: 0)
@@ -31,6 +32,9 @@ object Prefs {
 
     fun str(c: Context, k: String): String = sp(c).getString(k, "") ?: ""
     fun setStr(c: Context, k: String, v: String) = sp(c).edit().putString(k, v).apply()
+
+    fun long(c: Context, k: String) = sp(c).getLong(k, 0L)
+    fun setLong(c: Context, k: String, v: Long) = sp(c).edit().putLong(k, v).apply()
 
     fun whitelist(c: Context): Set<String> = sp(c).getStringSet("whitelist", emptySet()) ?: emptySet()
     fun setWhitelist(c: Context, v: Set<String>) = sp(c).edit().putStringSet("whitelist", HashSet(v)).apply()
@@ -97,6 +101,9 @@ fun fmtMin(ms: Long): String {
     val m = (ms / 60_000).coerceAtLeast(0)
     return if (m >= 60) "${m / 60} 小時 ${m % 60} 分" else "$m 分"
 }
+
+/** 牆上時間 → 「14:05」 */
+fun fmtHm(wallMs: Long): String = SimpleDateFormat("HH:mm", Locale.US).format(Date(wallMs))
 
 fun fmtClock(ms: Long): String {
     val s = ((ms + 999) / 1000).coerceAtLeast(0)

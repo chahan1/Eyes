@@ -88,6 +88,7 @@ class MainActivity : Activity() {
 
         if (!hasOverlay() || !hasNotif() || !hasBattery()) page.addView(permCard())
         page.addView(statusCard())
+        page.addView(alarmCard())
         page.addView(todayCard())
         page.addView(weekCard())
         page.addView(hbox().apply {
@@ -149,6 +150,15 @@ class MainActivity : Activity() {
             next.text = "打開「背景監控」才會計時與提醒"
             return
         }
+        if (EyeService.resting == EyeService.REST_NONE && Prefs.bool(this, "alarmMode")) {
+            val now = SystemClock.elapsedRealtime()
+            live.text = "⏰ " + fmtClock(minOf(EyeService.microDue, EyeService.longDue) - now)
+            next.text = if (EyeService.longDue <= EyeService.microDue)
+                "鬧鐘模式・${fmtHm(EyeService.wall(EyeService.longDue))} 長休息"
+            else "鬧鐘模式・${fmtHm(EyeService.wall(EyeService.microDue))} 看遠處・" +
+                "${fmtHm(EyeService.wall(EyeService.longDue))} 長休息"
+            return
+        }
         when (EyeService.resting) {
             EyeService.REST_MICRO, EyeService.REST_LONG -> {
                 live.text = "休息中 " + fmtClock(EyeService.restEnd - SystemClock.elapsedRealtime())
@@ -161,6 +171,33 @@ class MainActivity : Activity() {
                 next.text = "微休息還有 ${fmtClock(m)}・長休息還有 ${fmtClock(l)}"
             }
         }
+    }
+
+    /** 鬧鐘模式：改用電腦、平板時，手機放旁邊照時鐘提醒。 */
+    private fun alarmCard() = card().apply {
+        val on = Prefs.bool(this@MainActivity, "alarmMode")
+        addView(hbox().apply {
+            addView(label("⏰ 鬧鐘模式", 16f, bold = true).lp(weight = 1f, w = 0))
+            addView(Switch(this@MainActivity).apply {
+                isChecked = on
+                setOnCheckedChangeListener { _, v ->
+                    val s = EyeService.instance
+                    if (s == null) {
+                        isChecked = false
+                        Toast.makeText(this@MainActivity, "請先打開「背景監控」", Toast.LENGTH_SHORT).show()
+                        return@setOnCheckedChangeListener
+                    }
+                    s.setAlarmMode(v)
+                    h.postDelayed({ build() }, 200)
+                }
+            })
+        }.lp(w = ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(label(
+            if (on) "照時鐘計時，螢幕關著、手機休眠也會準時響。休息時會點亮螢幕、響鈴＋震動，靜音模式也會出聲（走鬧鐘音量）。\n回來用手機時記得關掉。"
+            else "改用電腦、平板時打開：手機放旁邊，不看手機也會照時間提醒你休息。",
+            12f, colorId = R.color.text_sub).lp(top = 4))
+        if (on) addView(label("小米手機：App 資訊 →「其他權限」裡把「鎖定畫面顯示」「後台彈出界面」打開，螢幕才會亮起來。",
+            12f, colorId = R.color.warn).lp(top = 6))
     }
 
     private fun todayCard() = card().apply {

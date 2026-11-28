@@ -102,13 +102,20 @@ class SettingsActivity : Activity() {
             addView(types.lp(top = 8))
             addView(label("點選會試聽 12 秒", 12f, colorId = R.color.text_sub).lp(top = 4))
             addView(stepper("音樂音量", "musicVol", 10, 100, 5, "%"))
-            addView(toggle("語音指導", "voice"))
+            addView(toggle("語音指導（人聲）", "voice"))
+            addView(label("關掉人聲就只剩背景音樂。休息黑幕右上角也能隨時關。", 12f, colorId = R.color.text_sub))
             voiceBtn = pill(voiceLabel()) { pickVoice() }
             addView(voiceBtn!!.lp(top = 8))
             addView(stepper("語速", "voiceRate", 60, 120, 5, "%"))
             addView(stepper("音調", "voicePitch", 70, 120, 5, "%"))
             addView(pill("▶ 試聽語音") { audio?.previewVoice("輕輕地眨眼……慢慢的。眼睛慢慢往左看……") }.lp(top = 8))
             addView(toggle("手機靜音或震動時不出聲", "silentMute"))
+        })
+        page.addView(card().apply {
+            addView(label("⏰ 鬧鐘模式", 16f, bold = true))
+            addView(label("在主畫面開關。螢幕關著時會照時鐘提醒；靜音模式也會響（走鬧鐘音量）。", 12f, colorId = R.color.text_sub))
+            addView(toggle("提醒時點亮螢幕顯示休息畫面", "alarmScreen"))
+            addView(label("關掉就只響鈴、震動和語音，螢幕保持黑的。", 12f, colorId = R.color.text_sub))
         })
         page.addView(card().apply {
             addView(label("📱 白名單 App", 16f, bold = true))
@@ -136,7 +143,7 @@ class SettingsActivity : Activity() {
         })
         page.addView(pill("恢復預設值") {
             Prefs.DEFAULTS.forEach { (k, v) -> Prefs.setInt(this, k, v) }
-            Prefs.BOOL_DEFAULTS.forEach { (k, v) -> if (k != "enabled") Prefs.setBool(this, k, v) }
+            Prefs.BOOL_DEFAULTS.forEach { (k, v) -> if (k != "enabled" && k != "alarmMode") Prefs.setBool(this, k, v) }
             build()
         }.lp(top = 4))
     }

@@ -37,6 +37,13 @@ class RestAudio(private val ctx: Context, private val onReady: (() -> Unit)? = n
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
+    // 鬧鐘模式：走鬧鐘音量，靜音模式也會響
+    private val alarmAttrs = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+    private fun alarmMode() = Prefs.bool(ctx, "alarmMode")
+    private fun curAttrs() = if (alarmMode()) alarmAttrs else attrs
 
     init { if (Prefs.bool(ctx, "voice") || onReady != null) initTts() }
 
@@ -87,7 +94,7 @@ class RestAudio(private val ctx: Context, private val onReady: (() -> Unit)? = n
         t.setPitch(Prefs.int(ctx, "voicePitch") / 100f)
     }
 
-    private fun allowed(): Boolean =
+    private fun allowed(): Boolean = alarmMode() ||
         !(Prefs.bool(ctx, "silentMute") && am.ringerMode != AudioManager.RINGER_MODE_NORMAL)
 
     private fun duck(on: Boolean) {
@@ -99,14 +106,17 @@ class RestAudio(private val ctx: Context, private val onReady: (() -> Unit)? = n
         if (focus != null) return
         // 暫時壓低其他 App 的聲音
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            .setAudioAttributes(attrs).build().also { am.requestAudioFocus(it) }
+            .setAudioAttributes(curAttrs()).build().also { am.requestAudioFocus(it) }
     }
 
     private fun startMusic(type: Int) {
         stopMusicNow()
         musicVol = Prefs.int(ctx, "musicVol") / 100f
         try {
-            player = MediaPlayer.create(ctx, MUSIC_RES[type.coerceIn(0, MUSIC_RES.size - 1)])?.apply {
+            val res = MUSIC_RES[type.coerceIn(0, MUSIC_RES.size - 1)]
+            val mp = if (alarmMode()) MediaPlayer.create(ctx, res, alarmAttrs, am.generateAudioSessionId())
+                     else MediaPlayer.create(ctx, res)
+            player = mp?.apply {
                 isLooping = true
                 setVolume(0f, 0f)
                 start()
@@ -129,7 +139,7 @@ class RestAudio(private val ctx: Context, private val onReady: (() -> Unit)? = n
         val voice = Prefs.bool(ctx, "voice")
         val music = Prefs.bool(ctx, "music")
         if (!voice && !music) return
-        if (voice) { initTts(); if (ttsReady) applyVoice() }
+        if (voice) { initTts(); if (ttsReady) { tts?.setAudioAttributes(curAttrs()); applyVoice() } }
         requestFocus()
         if (music) startMusic(Prefs.int(ctx, "musicType"))
     }
@@ -139,9 +149,23 @@ class RestAudio(private val ctx: Context, private val onReady: (() -> Unit)? = n
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "g" + System.nanoTime())
     }
 
+    /** 休息中按「關閉人聲」：馬上停止說話，音樂照常。 */
+    fun stopVoice() {
+        tts?.stop()
+        duck(false)
+    }
+
+    /** 休息中按「開啟人聲」：還沒載入語音就先載入，下一句開始說。 */
+    fun resumeVoice() {
+        initTts()
+        if (ttsReady) { tts?.setAudioAttributes(curAttrs()); applyVoice() }
+        if (focus == null && allowed()) requestFocus()
+    }
+
     /** 設定頁試聽（不管靜音模式）。 */
     fun previewVoice(text: String) {
         if (!ttsReady) return
+        tts?.setAudioAttributes(attrs)
         applyVoice()
         requestFocus()
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "p" + System.nanoTime())
